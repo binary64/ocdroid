@@ -57,12 +57,25 @@ Key file: `TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.jav
 - [x] Fork created, cloned, remotes wired (pull-only guard on upstream)
 - [x] Toolchain installed & verified (NDK r26b, CMake 3.22.1)
 - [x] Hook point located (ConnectionsManager.java)
-- [ ] `feat/hermes-gateway` branch + first clean upstream Standalone build (baseline)
-- [ ] WS client (OkHttp) + JSON protocol layer
+- [x] `feat/hermes-gateway` branch + baseline build GREEN — untouched upstream
+      Standalone APK compiles clean. Task: `:TMessagesProj_AppStandalone:assembleAfatStandalone`
+      (afat = all-ABI fat, standalone = no Play/Huawei services). First build
+      44m (full native FFmpeg/BoringSSL/WebRTC/tgnet); incremental = minutes.
+      Output: `TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk`
+      (79MB, org.telegram.messenger.web v12.7.3, minSDK21, native all ABIs).
+      Build auto-pulled NDK 27.2.12479018 (preferred over r26b) during configure.
+- [ ] WS client (OkHttp — already a dep) + JSON protocol layer
 - [ ] ConnectionsManager shim: serve sessions/history/send from bridge
 - [ ] Streaming → MessagesController bubble edits
 - [ ] Connect screen (URL + bearer token), Tailscale reachability
 - [ ] First Arthur APK, side-load + smoke test on phone
+
+## Build gotchas (learned)
+- Task name is `assembleAfatStandalone`, NOT `assembleAfat_SDK23Release` (that
+  guess failed config). Always `gradlew :module:tasks --all` before assuming.
+- `local.properties` must set `sdk.dir=/mnt/arthur/Android/Sdk`.
+- Build env: `ANDROID_HOME` + `ANDROID_SDK_ROOT` + `JAVA_HOME` (JDK17) exported.
+- `-x lint` to skip the lint task; `--no-daemon` for clean bg runs.
 
 ## Twin-track release ritual (per iteration)
 1. Land protocol/feature change in BOTH repos against the same protocol version.
