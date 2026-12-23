@@ -43,7 +43,27 @@ android {
         coreLibraryDesugaringEnabled true
     }
 
+    // ocdroid: the standalone build type signs ONLY with the household key, named by
+    //   -PocdroidStoreFile=<PKCS12 keystore> -PocdroidStorePassFile=<file holding the password> -PocdroidAlias=<alias>
+    // It never falls back to the public upstream keystore: without all three the build refuses (see below).
+    def ocdroidSigningProps = ['ocdroidStoreFile', 'ocdroidStorePassFile', 'ocdroidAlias']
+    def ocdroidSigning = ocdroidSigningProps.every { project.hasProperty(it) }
+    if (!ocdroidSigning && ocdroidSigningProps.any { project.hasProperty(it) }) {
+        throw new GradleException("ocdroid: pass all of ${ocdroidSigningProps.collect { '-P' + it }.join(', ')} or none")
+    }
+
     signingConfigs {
+        if (ocdroidSigning) {
+            ocdroid {
+                def ocdroidStorePass = file(project.property('ocdroidStorePassFile')).text.trim()
+                storeFile file(project.property('ocdroidStoreFile'))
+                storeType 'PKCS12'
+                storePassword ocdroidStorePass
+                keyAlias project.property('ocdroidAlias')
+                keyPassword ocdroidStorePass
+            }
+        }
+
         debug {
             storeFile file("../TMessagesProj/config/release.keystore")
             storePassword RELEASE_STORE_PASSWORD
@@ -72,7 +92,9 @@ android {
         standalone {
             debuggable false
             jniDebuggable false
-            signingConfig signingConfigs.release
+            if (ocdroidSigning) {
+                signingConfig signingConfigs.ocdroid
+            }
             minifyEnabled true
             multiDexEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'), '../TMessagesProj/proguard-rules.pro'
@@ -144,6 +166,18 @@ android {
 
     lintOptions {
         checkReleaseBuilds false
+    }
+}
+
+// ocdroid: fail closed. Refuse any standalone assemble/package/bundle task when the household
+// signing properties are absent, so no APK signed with the upstream keystore can be produced.
+gradle.taskGraph.whenReady { graph ->
+    if (!android.signingConfigs.findByName('ocdroid')) {
+        def blocked = graph.allTasks.findAll { it.project == project && it.name ==~ /(assemble|package|bundle|install).*Standalone.*/ }
+        if (blocked) {
+            throw new GradleException("ocdroid: refusing ${blocked*.name.join(', ')}: the standalone build signs only with the household key. " +
+                    "Pass -PocdroidStoreFile=<PKCS12 keystore path> -PocdroidStorePassFile=<password file path> -PocdroidAlias=<alias>.")
+        }
     }
 }
 
